@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BIP-39 + Private Key Generator</title>
+
+<!-- اسکریپت‌ها defer هستند تا صفحه سیاه نشود -->
+<script defer src="https://cdn.jsdelivr.net/npm/ethers@6.13.0/dist/ethers.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/tiny-secp256k1@1.1.6/lib/index.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/bitcoinjs-lib@6.1.5/dist/bitcoinjs-lib.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/ecpair@2.1.0/dist/ecpair.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@solana/web3.js@1.91.0/lib/index.iife.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/bip39@3.1.0/dist/bip39.min.js"></script>
+
+<style>
+  :root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--txt:#e6e9ef;--muted:#9aa3b2;--acc:#3b82f6;--danger:#ef4444;--ok:#34d399;--warn:#f59e0b;--funded:#d29922;--info:#60a5fa}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Tahoma,sans-serif;background:var(--bg);color:var(--txt);line-height:1.7;padding:0}
+  .wrap{max-width:1100px;margin:0 auto;padding:12px;padding-top:48px}
+  h1{font-size:18px;margin:8px 0}
+  h2{font-size:14px;margin:0 0 10px;color:#c9d2e3}
+  .sub{color:var(--muted);font-size:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}
+  label{display:block;font-size:12px;color:var(--muted);margin:6px 0 3px}
+  .help{font-size:11px;color:var(--muted);margin-top:2px}
+  select,input[type=number],input[type=text],input[type=password]{width:100%;padding:8px;border-radius:6px;border:1px solid var(--line);background:#0d0f13;color:var(--txt);font:inherit;font-size:13px}
+  button{padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:#1f2430;color:var(--txt);font:inherit;font-size:13px;cursor:pointer;margin:4px 4px 0 0}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+  button.danger{background:transparent;border-color:var(--danger);color:var(--danger)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  pre,textarea{width:100%;background:#0b0d11;border:1px solid var(--line);border-radius:8px;padding:10px;color:#dbe3ee;font-family:ui-monospace,Consolas,monospace;font-size:12px;direction:ltr;text-align:left;min-height:100px;white-space:pre-wrap;word-break:break-word}
+  textarea{min-height:140px;max-height:340px;resize:vertical}
+  .small{font-size:11px;color:var(--muted)}
+  .ok{color:var(--ok)}.bad{color:#f87171}.warn-c{color:var(--warn)}.info-c{color:var(--info)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+  .row>div{flex:1;min-width:130px}
+  .stat{display:inline-block;background:#0d0f13;border:1px solid var(--line);border-radius:6px;padding:3px 8px;margin:3px 4px 0 0;font-size:12px}
+  .progress{background:#0d0f13;border:1px solid var(--line);border-radius:6px;height:20px;overflow:hidden;margin:10px 0 4px}
+  .progress-bar{height:100%;background:linear-gradient(90deg,#2563eb,#60a5fa);width:0%;transition:width .1s linear}
+  .progress-bar.stop{background:linear-gradient(90deg,#b91c1c,#ef4444)}
+  .check-row{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
+  .check-row label{display:flex;align-items:center;gap:5px;color:var(--txt);margin:0;cursor:pointer;font-size:12px}
+  .hide{display:none}
+  code{background:#0b0d11;padding:1px 5px;border-radius:4px;font-family:ui-monospace,monospace;direction:ltr;display:inline-block;font-size:11px}
+  .net-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin-top:6px}
+  .net-grid label{display:flex;align-items:center;gap:5px;color:var(--txt);margin:0;cursor:pointer;font-size:12px;padding:5px 7px;background:#0d0f13;border:1px solid var(--line);border-radius:5px}
+  .net-grid input{accent-color:var(--acc)}
+  .net-grid .rate{font-size:9px;color:var(--warn);margin-right:auto}
+  .funded-list{max-height:400px;overflow-y:auto}
+  .funded-item{padding:10px;margin:6px 0;background:#0d0f13;border-radius:6px;border-right:3px solid var(--funded);font-size:12px}
+  .funded-item .mnemonic{background:#000;padding:5px 7px;border-radius:3px;font-family:ui-monospace,monospace;font-size:11px;direction:ltr;text-align:left;word-break:break-all;margin:3px 0;color:#e6edf3;cursor:pointer}
+  .funded-item .mnemonic.hidden{filter:blur(5px);user-select:none}
+  .funded-item .bal-line{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;padding:2px 0;direction:ltr;text-align:left;font-family:ui-monospace,monospace;font-size:11px;border-bottom:1px solid #21262d}
+  .funded-item .bal-line .addr{color:#79c0ff;cursor:pointer;word-break:break-all}
+  .funded-item .bal-line .amt{color:var(--funded);font-weight:bold}
+  .copy-btn{background:#21262d;padding:2px 8px;font-size:11px;border:1px solid #30363d;width:auto;margin:0}
+  .copy-btn:hover{background:#30363d}
+  .est-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #21262d;font-size:12px}
+  .est-row:last-child{border-bottom:none}
+  .est-val{font-weight:bold;color:var(--info)}
+  .radio-row{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}
+  .radio-row label{display:flex;align-items:center;gap:5px;color:var(--txt);margin:0;cursor:pointer;font-size:12px;padding:5px 9px;background:#0d0f13;border:1px solid var(--line);border-radius:5px}
+  #paste-preview{padding:7px;background:#0b0d11;border:1px solid var(--line);border-radius:6px;margin:6px 0;min-height:32px;font-size:12px}
+  .badge{display:inline-block;padding:1px 5px;border-radius:6px;font-size:10px;font-weight:bold;margin-right:3px}
+  .badge-cache{background:#1e3a5f;color:#93c5fd}
+  .badge-pk{background:#3f2f1e;color:#fdba74}
+  .badge-seed{background:#1e3f2f;color:#86efac}
+  #diagnostics{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0;font-size:11px;font-family:ui-monospace,monospace}
+  #diagnostics .diag-ok{color:var(--ok)}
+  #diagnostics .diag-bad{color:#f87171}
+  #errbox{background:#2a0f0f;border:1px solid #7f1d1d;border-radius:8px;padding:8px;margin:8px 0;font-size:12px;color:#fca5a5;max-height:120px;overflow-y:auto;direction:ltr;text-align:left;font-family:ui-monospace,monospace}
+  
+  /* نوار بالا: سوییچ کوچک و پینگ */
+  #topbar{position:fixed;top:0;left:0;right:0;height:36px;background:rgba(15,17,21,0.95);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 12px;z-index:100;backdrop-filter:blur(4px)}
+  #netswitch{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--muted);user-select:none}
+  #netswitch .led{width:10px;height:10px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px #ef4444;transition:all .3s}
+  #netswitch .led.on{background:#34d399;box-shadow:0 0 6px #34d399}
+  #netswitch .sw{width:28px;height:14px;border-radius:7px;background:#30363d;position:relative;transition:background .3s}
+  #netswitch .sw::after{content:'';position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;transition:transform .3s}
+  #netswitch.on .sw{background:#1f6feb}
+  #netswitch.on .sw::after{transform:translateX(14px)}
+  #pingbox{font-family:ui-monospace,monospace;font-size:11px;color:var(--muted);display:flex;gap:8px;align-items:center}
+  #pingbox .bar{width:32px;height:4px;background:#30363d;border-radius:2px;overflow:hidden}
+  #pingbox .bar-fill{height:100%;width:0%;background:#34d399;transition:width .3s}
+  #pingbox .ms{min-width:52px;text-align:right}
+  #pingbox .ms.good{color:#34d399}
+  #pingbox .ms.mid{color:#f59e0b}
+  #pingbox .ms.bad{color:#f87171}
+</style>
+</head>
+<body>
+
+<!-- نوار بالا: سوییچ چپ + پینگ راست -->
+<div id="topbar">
+  <div id="netswitch">
+    <div class="led on"></div>
+    <div class="sw"></div>
+    <span id="netswitch-label">آنلاین</span>
+  </div>
+  <div id="pingbox">
+    <span>📡</span>
+    <div class="bar"><div class="bar-fill" id="ping-fill"></div></div>
+    <span class="ms" id="ping-ms">—</span>
+  </div>
+</div>
+
+<div class="wrap">
+  <h1>تولید + بررسی BIP-39 و پرایوت‌کی</h1>
+  <div id="errbox" class="hide"></div>
+  <div id="diagnostics">در حال بررسی…</div>
+
+  <div class="card">
+    <h2>۱) تنظیمات</h2>
+    <div class="row">
+      <div>
+        <label>نوع تولید</label>
+        <select id="gen-type">
+          <option value="seed" selected>BIP-39 Seed (12/24 کلمه)</option>
+          <option value="pk-eth">پرایوت‌کی ERC20/BEP20 (EVM)</option>
+          <option value="pk-btc">پرایوت‌کی Bitcoin</option>
+          <option value="mixed">مخلوط (Seed + PK)</option>
+        </select>
+        <div class="help">Seed برای همهٔ شبکه‌ها، PK فقط برای شبکهٔ خودش</div>
+      </div>
+      <div>
+        <label>تعداد کلمات (برای Seed)</label>
+        <select id="wc"><option value="12">۱۲</option><option value="24" selected>۲۴</option></select>
+      </div>
+      <div>
+        <label>تعداد در این اجرا</label>
+        <input id="count" type="number" min="1" value="100">
+      </div>
+    </div>
+    <div class="check-row">
+      <label><input type="checkbox" id="dedup" checked> جلوگیری از تکرار</label>
+      <label><input type="checkbox" id="autodl"> دانلود خودکار</label>
+      <label><input type="checkbox" id="docheck" checked> بررسی موجودی</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>۲) شبکه‌ها</h2>
+    <div class="net-grid" id="networks">
+      <label><input type="checkbox" value="Ethereum" checked> Ethereum</label>
+      <label><input type="checkbox" value="BSC" checked> BSC</label>
+      <label><input type="checkbox" value="Polygon" checked> Polygon</label>
+      <label><input type="checkbox" value="Arbitrum" checked> Arbitrum</label>
+      <label><input type="checkbox" value="Base" checked> Base</label>
+      <label><input type="checkbox" value="Avalanche" checked> Avalanche</label>
+      <label><input type="checkbox" value="Tron" checked> Tron<span class="rate">⚠</span></label>
+      <label><input type="checkbox" value="Bitcoin" checked> Bitcoin<span class="rate">⚠</span></label>
+      <label><input type="checkbox" value="Solana" checked> Solana<span class="rate">⚠</span></label>
+      <label><input type="checkbox" value="Dogecoin" checked> Dogecoin<span class="rate">⚠</span></label>
+      <label><input type="checkbox" value="Litecoin" checked> Litecoin<span class="rate">⚠</span></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>۳) نرخ</h2>
+    <div class="row">
+      <div><label>تأخیر (ms)</label><input id="delay" type="number" min="0" value="200"></div>
+      <div><label>هم‌زمانی</label><input id="concurrency" type="number" min="1" max="20" value="3"></div>
+      <div><label>Timeout (ms)</label><input id="timeout" type="number" min="1000" value="10000"></div>
+      <div><label>تلاش مجدد</label><input id="retries" type="number" min="0" max="5" value="2"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>۴) برآورد</h2>
+    <div id="estimates"></div>
+  </div>
+
+  <div class="card">
+    <h2>۵) اجرا</h2>
+    <div class="row">
+      <button class="primary" id="btn-gen" style="min-width:170px">▶️ شروع</button>
+      <button id="btn-test">🧪 تست سریع</button>
+    </div>
+    <div class="progress"><div class="progress-bar" id="pbar"></div></div>
+    <div class="small" id="ptext">آماده.</div>
+    <div id="stats" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="btn-copy">کپی خروجی</button>
+      <button id="btn-dl-txt">دانلود TXT</button>
+      <button id="btn-dl-json">دانلود JSON</button>
+      <button id="btn-dl-csv">دانلود CSV</button>
+      <button id="btn-dl-funded">دانلود دارای موجودی</button>
+    </div>
+    <textarea id="output" spellcheck="false" style="margin-top:8px"></textarea>
+    <div class="small" id="outinfo"></div>
+  </div>
+
+  <div class="card">
+    <h2>💰 دارای موجودی</h2>
+    <div class="funded-list" id="funded-list"><div class="small">هنوز چیزی پیدا نشده.</div></div>
+  </div>
+
+  <details class="card" open>
+    <summary style="cursor:pointer;font-weight:bold;font-size:14px">۶) بررسی فایل‌های قبلی (Seed / PK / JSON)</summary>
+    <div style="margin-top:10px">
+      <div class="radio-row">
+        <label><input type="radio" name="input-type" value="auto" checked> تشخیص خودکار</label>
+        <label><input type="radio" name="input-type" value="bip39"> BIP39</label>
+        <label><input type="radio" name="input-type" value="pk"> پرایوت‌کی</label>
+        <label><input type="radio" name="input-type" value="json"> JSON پشتیبان</label>
+      </div>
+      <p class="small">هر خط = یک کیف‌پول. اعداد ابتدای خط خودکار حذف می‌شوند. فرمت‌های پشتیبانی‌شده: Seed، PK hex، PK base58، JSON پشتیبان.</p>
+      <textarea id="paste-mnemonics" placeholder="1. word1 word2 ... word12&#10;0xabc123...&#10;یا محتوای JSON پشتیبان"></textarea>
+      <div id="paste-preview"><span class="small">هنوز چیزی وارد نشده.</span></div>
+      <div class="row" style="margin-top:6px">
+        <button id="btn-import-seeds">📂 بارگذاری فایل</button>
+        <button id="btn-clear-paste">🧹 پاک</button>
+        <button id="btn-check-paste" class="primary">🚀 بررسی</button>
+        <label style="display:flex;align-items:center;gap:5px;color:var(--txt);margin:0;font-size:12px;cursor:pointer">
+          <input type="checkbox" id="force-recheck"> بررسی مجدد
+        </label>
+      </div>
+      <input type="file" id="import-seeds-file" class="hide" accept=".txt,.json,.csv,text/plain,application/json">
+      <div id="checked-stats" class="small" style="margin-top:6px"></div>
+    </div>
+  </details>
+
+  <div class="card">
+    <h2>۷) حافظه و پشتیبان</h2>
+    <div id="storage-info" class="small" style="margin-bottom:6px"></div>
+    <div class="small" style="margin-bottom:6px">💡 برای ذخیره در تلگرام: فایل JSON را دانلود کن و خودت در کانال آپلود کن. بعداً همان فایل را از تلگرام دانلود و با «بازیابی» بارگذاری کن.</div>
+    <button id="btn-export">💾 دانلود پشتیبان (JSON)</button>
+    <button id="btn-export-full">📦 پشتیبان کامل (شامل نتایج بررسی)</button>
+    <button id="btn-import">📂 بازیابی</button>
+    <button class="danger" id="btn-wipe">🗑️ پاک کردن</button>
+    <input type="file" id="import-file" class="hide" accept=".json,application/json">
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ===== Global errors ===== */
+const _errors = [];
+function showError(msg){
+  _errors.push(msg);
+  const box=document.getElementById('errbox');
+  if(box){box.classList.remove('hide');box.innerHTML=_errors.slice(-10).map((e,i)=>"["+(i+1)+"] "+String(e).replace(/</g,'&lt;')).join('<br>');}
+  console.error(msg);
+}
+window.addEventListener('error',e=>showError(e.message||'Unknown'));
+window.addEventListener('unhandledrejection',e=>showError('Promise: '+(e.reason&&e.reason.message||e.reason)));
+
+/* ===== BIP-39 wordlist ===== */
+const WORDLIST=("abandon ability able about above absent absorb abstract absurd abuse access accident account accuse achieve acid acoustic acquire across act action actor actress actual adapt add addict address adjust admit adult advance advice aerobic affair afford afraid again age agent agree ahead aim air airport aisle alarm album alcohol alert alien all alley allow almost alone alpha already also alter always amateur amazing among amount amused analyst anchor ancient anger angle angry animal ankle announce annual another answer antenna antique anxiety any apart apology appear apple approve april arch arctic area arena argue arm armed armor army around arrange arrest arrive arrow art artefact artist artwork ask aspect assault asset assist assume asthma athlete atom attack attend attitude attract auction audit august aunt author auto autumn average avocado avoid awake aware away awesome awful awkward axis baby bachelor bacon badge bag balance balcony ball bamboo banana banner bar barely bargain barrel base basic basket battle beach bean beauty because become beef before begin behave behind believe below belt bench benefit best betray better between beyond bicycle bid bike bind biology bird birth bitter black blade blame blanket blast bleak bless blind blood blossom blouse blue blur blush board boat body boil bomb bone bonus book boost border boring borrow boss bottom bounce box boy bracket brain brand brass brave bread breeze brick bridge brief bright bring brisk broccoli broken bronze broom brother brown brush bubble buddy budget buffalo build bulb bulk bullet bundle bunker burden burger burst bus business busy butter buyer buzz cabbage cabin cable cactus cage cake call calm camera camp can canal cancel candy cannon canoe canvas canyon capable capital captain car carbon card cargo carpet carry cart case cash casino castle casual cat catalog catch category cattle caught cause caution cave ceiling celery cement census century cereal certain chair chalk champion change chaos chapter charge chase chat cheap check cheese chef cherry chest chicken chief child chimney choice choose chronic chuckle chunk churn cigar cinnamon circle citizen city civil claim clap clarify claw clay clean clerk clever click client cliff climb clinic clip clock clog close cloth cloud clown club clump cluster clutch coach coast coconut code coffee coil coin collect color column combine come comfort comic common company concert conduct confirm congress connect consider control convince cook cool copper copy coral core corn correct cost cotton couch country couple course cousin cover coyote crack cradle craft cram crane crash crater crawl crazy cream credit creek crew cricket crime crisp critic crop cross crouch crowd crucial cruel cruise crumble crunch crush cry crystal cube culture cup cupboard curious current curtain curve cushion custom cute cycle dad damage damp dance danger daring dash daughter dawn day deal debate debris decade december decide decline decorate decrease deer defense define defy degree delay deliver demand demise denial dentist deny depart depend deposit depth deputy derive describe desert design desk despair destroy detail detect develop device devote diagram dial diamond diary dice diesel diet differ digital dignity dilemma dinner dinosaur direct dirt disagree discover disease dish dismiss disorder display distance divert divide divorce dizzy doctor document dog doll dolphin domain donate donkey donor door dose double dove draft dragon drama drastic draw dream dress drift drill drink drip drive drop drum dry duck dumb dune during dust dutch duty dwarf dynamic eager eagle early earn earth easily east easy echo ecology economy edge edit educate effort egg eight either elbow elder electric elegant element elephant elevator elite else embark embody embrace emerge emotion employ empower empty enable enact end endless endorse enemy energy enforce engage engine enhance enjoy enlist enough enrich enroll ensure enter entire entry envelope episode equal equip era erase erode erosion error erupt escape essay essence estate eternal ethics evidence evil evoke evolve exact example excess exchange excite exclude excuse execute exercise exhaust exhibit exile exist exit exotic expand expect expire explain expose express extend extra eye eyebrow fabric face faculty fade faint faith fall false fame family famous fan fancy fantasy farm fashion fat fatal father fatigue fault favorite feature february federal fee feed feel female fence festival fetch fever few fiber fiction field figure file film filter final find fine finger finish fire firm first fiscal fish fit fitness fix flag flame flash flat flavor flee flight flip float flock floor flower fluid flush fly foam focus fog foil fold follow food foot force forest forget fork fortune forum forward fossil foster found fox fragile frame frequent fresh friend fringe frog front frost frown frozen fruit fuel fun funny furnace fury future gadget gain galaxy gallery game gap garage garbage garden garlic garment gas gasp gate gather gauge gaze general genius genre gentle genuine gesture ghost giant gift giggle ginger giraffe girl give glad glance glare glass glide glimpse globe gloom glory glove glow glue goat goddess gold good goose gorilla gospel gossip govern gown grab grace grain grant grape grass gravity great green grid grief grit grocery group grow grunt guard guess guide guilt guitar gun gym habit hair half hammer hamster hand happy harbor hard harsh harvest hat have hawk hazard head health heart heavy hedgehog height hello helmet help hen hero hidden high hill hint hip hire history hobby hockey hold hole holiday hollow home honey hood hope horn horror horse hospital host hotel hour hover hub huge human humble humor hundred hungry hunt hurdle hurry hurt husband hybrid ice icon idea identify idle ignore ill illegal illness image imitate immense immune impact impose improve impulse inch include income increase index indicate indoor industry infant inflict inform inhale inherit initial inject injury inmate inner innocent input inquiry insane insect inside inspire install intact interest into invest invite involve iron island isolate issue item ivory jacket jaguar jar jazz jealous jeans jelly jewel job join joke journey joy judge juice jump jungle junior junk just kangaroo keen keep ketchup key kick kid kidney kind kingdom kiss kit kitchen kite kitten kiwi knee knife knock know lab label labor ladder lady lake lamp language laptop large later latin laugh laundry lava law lawn lawsuit layer lazy leader leaf learn leave lecture left leg legal legend leisure lemon lend length lens leopard lesson letter level liar liberty library license life lift light like limb limit link lion liquid list little live lizard load loan lobster local lock logic lonely long loop lottery loud lounge love loyal lucky luggage lumber lunar lunch luxury lyrics machine mad magic magnet maid mail main major make mammal man manage mandate mango mansion manual maple marble march margin marine market marriage mask mass master match material math matrix matter maximum maze meadow mean measure meat mechanic medal media melody melt member memory mention menu mercy merge merit merry mesh message metal method middle midnight milk million mimic mind minimum minor minute miracle mirror misery miss mistake mix mixed mixture mobile model modify mom moment monitor monkey monster month moon moral more morning mosquito mother motion motor mountain mouse move movie much muffin mule multiply muscle museum mushroom music must mutual myself mystery myth naive name napkin narrow nasty nation nature near neck need negative neglect neither nephew nerve nest net network neutral never news next nice night noble noise nominee noodle normal north nose notable note nothing notice novel now nuclear number nurse nut oak obey object oblige obscure observe obtain obvious occur ocean october odor off offer office often oil okay old olive olympic omit once one onion online only open opera opinion oppose option orange orbit orchard order ordinary organ orient original orphan ostrich other outdoor outer output outside oval oven over own owner oxygen oyster ozone pact paddle page pair palace palm panda panel panic panther paper parade parent park parrot party pass patch path patient patrol pattern pause pave payment peace peanut pear peasant pelican pen penalty pencil people pepper perfect permit person pet phone photo phrase physical piano picnic picture piece pig pigeon pill pilot pink pioneer pipe pistol pitch pizza place planet plastic plate play please pledge pluck plug plunge poem poet point polar pole police pond pony pool popular portion position possible post potato pottery poverty powder power practice praise predict prefer prepare present pretty prevent price pride primary print priority prison private prize problem process produce profit program project promote proof property prosper protect proud provide public pudding pull pulp pulse pumpkin punch pupil puppy purchase purity purpose purse push put puzzle pyramid quality quantum quarter question quick quit quiz quote rabbit raccoon race rack radar radio rail rain raise rally ramp ranch random range rapid rare rate rather raven raw razor ready real reason rebel rebuild recall receive recipe record recycle reduce reflect reform refuse region regret regular reject relax release relief rely remain remember remind remove render renew rent reopen repair repeat replace report require rescue resemble resist resource response result retire retreat return reunion reveal review reward rhythm rib ribbon rice rich ride ridge rifle right rigid ring riot ripple risk ritual rival river road roast robot robust rocket romance roof rookie room rose rotate rough round route royal rubber rude rug rule run runway rural sad saddle sadness safe sail salad salmon salon salt salute same sample sand satisfy satoshi sauce sausage save say scale scan scare scatter scene scheme school science scissors scorpion scout scrap screen script scrub sea search season seat second secret section security seed seek segment select sell seminar senior sense sentence series service session settle setup seven shadow shaft shallow share shed shell sheriff shield shift shine ship shiver shock shoe shoot shop short shoulder shove shrimp shrug shuffle shy sibling sick side siege sight sign silent silk silly silver similar simple since sing siren sister situate six size skate sketch ski skill skin skirt skull slab slam sleep slender slice slide slight slim slogan slot slow slush small smart smile smoke smooth snack snake snap sniff snow soap soccer social sock soda soft solar soldier solid solution solve someone song soon sorry sort soul sound soup source south space spare spatial spawn speak special speed spell spend sphere spice spider spike spin spirit split spoil sponsor spoon sport spot spray spread spring spy square squeeze squirrel stable stadium staff stage stairs stamp stand start state stay steak steel stem step stereo stick still sting stock stomach stone stool story stove strategy street strike strong struggle student stuff stumble style subject submit subway success such sudden suffer sugar suggest suit summer sun sunny sunset super supply supreme sure surface surge surprise surround survey suspect sustain swallow swamp swap swarm swear sweet swift swim swing switch sword symbol symptom syrup system table tackle tag tail talent talk tank tape target task taste tattoo taxi teach team tell ten tenant tennis tent term test text thank that theme then theory there they thing this thought three thrive throw thumb thunder ticket tide tiger tilt timber time tiny tip tired tissue title toast tobacco today toddler toe together toilet token tomato tomorrow tone tongue tonight tool tooth top topic topple torch tornado tortoise toss total tourist toward tower town toy track trade traffic tragic train transfer trap trash travel tray treat tree trend trial tribe trick trigger trim trip trophy trouble truck true truly trumpet trust truth try tube tuition tumble tuna tunnel turkey turn turtle twelve twenty twice twin twist two type typical ugly umbrella unable unaware uncle uncover under undo unfair unfold unhappy uniform unique unit universe unknown unlock until unusual unveil update upgrade uphold upon upper upset urban urge usage use used useful useless usual utility vacant vacuum vague valid valley valve van vanish vapor various vast vault vehicle velvet vendor venture venue verb verify version very vessel veteran viable vibrant vicious victory video view village vintage violin virtual virus visa visit visual vital vivid vocal voice void volcano volume vote voyage wage wagon wait walk wall walnut want warfare warm warrior wash wasp waste water wave way wealth weapon wear weasel weather web wedding weekend weird welcome west wet whale what wheat wheel when where whip whisper wide width wife wild will win window wine wing wink winner winter wire wisdom wise wish witness wolf woman wonder wood wool word work world worry worth wrap wreck wrestle wrist write wrong yard year yellow you young youth zebra zero zone zoo").split(" ");
+const WORDLIST_SET=new Set(WORDLIST);
+
+/* ===== SHA-256 (داخلی) ===== */
+const K256=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+function sha256(msg){const l=msg.length,total=Math.ceil((l+9)/64)*64;const buf=new Uint8Array(total);buf.set(msg);buf[l]=0x80;const bitLen=l*8,dv=new DataView(buf.buffer);dv.setUint32(total-8,Math.floor(bitLen/4294967296));dv.setUint32(total-4,bitLen>>>0);let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;const w=new Uint32Array(64);for(let off=0;off<total;off+=64){for(let i=0;i<16;i++)w[i]=dv.getUint32(off+i*4);for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];const s0=((x>>>7)|(x<<25))^((x>>>18)|(x<<14))^(x>>>3);const s1=((y>>>17)|(y<<15))^((y>>>19)|(y<<13))^(y>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0;}let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,hh=h7;for(let i=0;i<64;i++){const S1=((e>>>6)|(e<<26))^((e>>>11)|(e<<21))^((e>>>25)|(e<<7));const ch=(e&f)^(~e&g);const t1=(hh+S1+ch+K256[i]+w[i])>>>0;const S0=((a>>>2)|(a<<30))^((a>>>13)|(a<<19))^((a>>>22)|(a<<10));const maj=(a&b)^(a&c)^(b&c);const t2=(S0+maj)>>>0;hh=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0;}h0=(h0+a)>>>0;h1=(h1+b)>>>0;h2=(h2+c)>>>0;h3=(h3+d)>>>0;h4=(h4+e)>>>0;h5=(h5+f)>>>0;h6=(h6+g)>>>0;h7=(h7+hh)>>>0;}const out=new Uint8Array(32),odv=new DataView(out.buffer);odv.setUint32(0,h0);odv.setUint32(4,h1);odv.setUint32(8,h2);odv.setUint32(12,h3);odv.setUint32(16,h4);odv.setUint32(20,h5);odv.setUint32(24,h6);odv.setUint32(28,h7);return out;}
+const enc=new TextEncoder();
+function sha256Hex(text){const b=sha256(enc.encode(text));return Array.from(b).map(x=>x.toString(16).padStart(2,'0')).join('');}
+function hexToBytes(h){h=h.replace(/^0x/,'');const o=new Uint8Array(h.length/2);for(let i=0;i<o.length;i++)o[i]=parseInt(h.substr(i*2,2),16);return o;}
+
+/* ===== BIP-39 داخلی ===== */
+function entropyToMnemonic(entropy){const entBits=entropy.length*8;const csBits=entBits/32,hash=sha256(entropy);let bits='';for(let i=0;i<entropy.length;i++)bits+=entropy[i].toString(2).padStart(8,'0');bits+=hash[0].toString(2).padStart(8,'0').slice(0,csBits);const words=[];for(let i=0;i<bits.length;i+=11)words.push(WORDLIST[parseInt(bits.substr(i,11),2)]);return words.join(' ');}
+function makeMnemonic(nWords){const map={12:16,15:20,18:24,21:28,24:32};const len=map[nWords];if(!len)throw new Error('تعداد نامعتبر');const e=new Uint8Array(len);crypto.getRandomValues(e);return entropyToMnemonic(e);}
+
+/* ===== Self-test ===== */
+const TEST_VECTORS=[
+  ['00000000000000000000000000000000','abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'],
+  ['7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f','legal winner thank year wave sausage worth useful legal winner thank yellow'],
+  ['80808080808080808080808080808080','letter advice cage absurd amount doctor acoustic avoid letter advice cage above'],
+  ['ffffffffffffffffffffffffffffffff','zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong']
+];
+function runSelfTest(){const p=[];if(WORDLIST.length!==2048)p.push('طول wordlist: '+WORDLIST.length);if(new Set(WORDLIST).size!==2048)p.push('تکرار در wordlist');const sorted=WORDLIST.slice().sort();for(let i=0;i<2048;i++){if(sorted[i]!==WORDLIST[i]){p.push('ترتیب در '+i);break;}}for(const[hex,exp]of TEST_VECTORS){try{if(entropyToMnemonic(hexToBytes(hex))!==exp)p.push('وکتور '+hex.slice(0,8));}catch(e){p.push('خطا '+hex.slice(0,8));}}return p;}
+
+/* ===== IndexedDB ===== */
+let _dbPromise=null;
+function getDB(){if(!_dbPromise){_dbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('bip39-registry-v3',3);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('hashes'))db.createObjectStore('hashes',{keyPath:'hash'});if(!db.objectStoreNames.contains('checked'))db.createObjectStore('checked',{keyPath:'hash'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}return _dbPromise;}
+async function countRegistry(){const db=await getDB();return new Promise((res,rej)=>{const req=db.transaction('hashes','readonly').objectStore('hashes').count();req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error);});}
+async function countChecked(){const db=await getDB();return new Promise((res,rej)=>{const req=db.transaction('checked','readonly').objectStore('checked').count();req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error);});}
+async function checkExists(db,hashes){const tx=db.transaction('hashes','readonly');const store=tx.objectStore('hashes');const existing=new Set();await Promise.all(hashes.map(h=>new Promise(res=>{const r=store.get(h);r.onsuccess=()=>{if(r.result)existing.add(h);res();};r.onerror=()=>res();})));return existing;}
+async function putAll(db,items){return new Promise((res,rej)=>{const tx=db.transaction('hashes','readwrite');const store=tx.objectStore('hashes');for(const it of items)store.put(it);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}
+async function clearRegistry(){const db=await getDB();return new Promise((res,rej)=>{const tx=db.transaction(['hashes','checked'],'readwrite');tx.objectStore('hashes').clear();tx.objectStore('checked').clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}
+async function getAllHashes(){const db=await getDB();return new Promise((res,rej)=>{const req=db.transaction('hashes','readonly').objectStore('hashes').getAllKeys();req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error);});}
+async function getAllChecked(){const db=await getDB();return new Promise((res,rej)=>{const req=db.transaction('checked','readonly').objectStore('checked').getAll();req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error);});}
+async function importHashes(hashes,wc,at){const db=await getDB();const CHUNK=5000;for(let i=0;i<hashes.length;i+=CHUNK){const slice=hashes.slice(i,i+CHUNK);const items=slice.map(h=>({hash:h,wc:wc||0,at:at||Date.now()}));await putAll(db,items);}}
+async function getCheckedBatch(hashes){const db=await getDB();const store=db.transaction('checked','readonly').objectStore('checked');const map=new Map();await Promise.all(hashes.map(h=>new Promise(res=>{const r=store.get(h);r.onsuccess=()=>{if(r.result)map.set(h,r.result);res();};r.onerror=()=>res();})));return map;}
+async function saveCheckedBatch(items){const db=await getDB();const CHUNK=500;for(let i=0;i<items.length;i+=CHUNK){const slice=items.slice(i,i+CHUNK);await new Promise((res,rej)=>{const tx=db.transaction('checked','readwrite');const store=tx.objectStore('checked');for(const it of slice)store.put(it);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}}
+async function importChecked(items){const db=await getDB();const CHUNK=500;for(let i=0;i<items.length;i+=CHUNK){const slice=items.slice(i,i+CHUNK);await new Promise((res,rej)=>{const tx=db.transaction('checked','readwrite');const store=tx.objectStore('checked');for(const it of slice)store.put(it);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}}
+
+/* ===== Networks ===== */
+const EVM_RPCS={Ethereum:"https://eth.llamarpc.com",BSC:"https://bsc-dataseed.binance.org",Polygon:"https://polygon-rpc.com",Arbitrum:"https://arb1.arbitrum.io/rpc",Base:"https://mainnet.base.org",Avalanche:"https://api.avax.network/ext/bc/C/rpc"};
+const LITECOIN_NETWORK={messagePrefix:'\x19Litecoin Signed Message:\n',bech32:'ltc',bip32:{public:0x0488b21e,private:0x0488ade4},pubKeyHash:0x30,scriptHash:0x32,wif:0xb0};
+const DOGECOIN_NETWORK={messagePrefix:'\x19Dogecoin Signed Message:\n',bech32:undefined,bip32:{public:0x02facafd,private:0x02fac398},pubKeyHash:0x1e,scriptHash:0x16,wif:0x9e};
+const B58_ALPHABET="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function base58Encode(bytes){let num=0n;for(const b of bytes)num=num*256n+BigInt(b);let result="";while(num>0n){result=B58_ALPHABET[Number(num%58n)]+result;num=num/58n;}for(const b of bytes){if(b!==0)break;result="1"+result;}return result;}
+function base58Decode(str){let num=0n;for(const c of str){const i=B58_ALPHABET.indexOf(c);if(i===-1)return null;num=num*58n+BigInt(i);}const bytes=[];while(num>0n){bytes.unshift(Number(num%256n));num/=256n;}for(const c of str){if(c!=='1')break;bytes.unshift(0);}return new Uint8Array(bytes);}
+
+/* ===== ECPair compat ===== */
+let ECPairLib=null;
+try{
+  if(typeof ECPair!=='undefined'&&ECPair&&typeof ECPair.fromPrivateKey==='function'){ECPairLib=ECPair;}
+  else if(typeof ECPairFactory==='function'){
+    if(typeof tinysecp256k1!=='undefined'){ECPairLib=ECPairFactory(tinysecp256k1);}
+    else if(typeof window!=='undefined'&&typeof window.tinysecp256k1!=='undefined'){ECPairLib=ECPairFactory(window.tinysecp256k1);}
+  }
+}catch(e){console.error('ECPair:',e);}
+
+/* ===== Diagnostics ===== */
+function renderDiagnostics(){
+  const items=[['ethers',typeof ethers!=='undefined'],['bitcoinjs',typeof bitcoin!=='undefined'],['ECPair',!!ECPairLib],['solanaWeb3',typeof solanaWeb3!=='undefined'],['bip39',typeof bip39!=='undefined'],['Buffer',typeof Buffer!=='undefined'],['IndexedDB',typeof indexedDB!=='undefined'],['TextEncoder',typeof TextEncoder!=='undefined'],['crypto',typeof crypto!=='undefined'&&!!crypto.getRandomValues]];
+  const okCount=items.filter(i=>i[1]).length;
+  document.getElementById('diagnostics').innerHTML='<b>کتابخانه‌ها ('+okCount+'/'+items.length+'):</b> '+items.map(([n,ok])=>`<span class="${ok?'diag-ok':'diag-bad'}">${ok?'✓':'✗'} ${n}</span>`).join(' | ');
+}
+
+/* ===== Derivation ===== */
+async function tronAddressFromPriv(privKeyHex){
+  const sigKey=new ethers.SigningKey(privKeyHex);
+  let pubKeyHex=sigKey.publicKey;
+  if(pubKeyHex.startsWith("0x04"))pubKeyHex=pubKeyHex.slice(4);else if(pubKeyHex.startsWith("04"))pubKeyHex=pubKeyHex.slice(2);
+  const hash=ethers.keccak256("0x"+pubKeyHex);const addr20=hash.slice(-40);
+  const bytes=ethers.getBytes("0x41"+addr20);
+  const h1=await ethers.sha256(bytes);const h2=await ethers.sha256(ethers.getBytes(h1));
+  const check=ethers.getBytes(h2).slice(0,4);
+  const full=new Uint8Array(25);full.set(bytes,0);full.set(check,21);
+  return base58Encode(full);
+}
+function deriveBtcLikeAddress(privKeyHex,network,type){
+  if(!ECPairLib||typeof bitcoin==='undefined')return '';
+  try{
+    const privBytes=ethers.getBytes(privKeyHex);
+    let kp;try{kp=ECPairLib.fromPrivateKey(Buffer.from(privBytes));}catch(e1){try{kp=ECPairLib.fromPrivateKey(privBytes);}catch(e2){return '';}}
+    if(type==='p2pkh')return bitcoin.payments.p2pkh({pubkey:kp.publicKey,network}).address||'';
+    return bitcoin.payments.p2wpkh({pubkey:kp.publicKey,network}).address||'';
+  }catch(e){return '';}
+}
+function getSolanaAddress(seedPhrase){if(typeof bip39==='undefined'||typeof solanaWeb3==='undefined')return '';try{const seed=bip39.mnemonicToSeedSync(seedPhrase).slice(0,32);return solanaWeb3.Keypair.fromSeed(seed).publicKey.toBase58();}catch(e){return '';}}
+
+async function deriveFromMnemonic(mnemonic){
+  const item={type:'seed',mnemonic,pk:'',hash:sha256Hex('seed:'+mnemonic),evmAddr:"",tronAddr:"",btcAddr:"",solAddr:"",dogeAddr:"",ltcAddr:"",balances:{},valid:false,error:null};
+  try{
+    if(typeof ethers==='undefined')throw new Error('ethers لود نشده');
+    const root=ethers.HDNodeWallet.fromPhrase(mnemonic);
+    item.evmAddr=root.derivePath("m/44'/60'/0'/0/0").address;
+    try{item.tronAddr=await tronAddressFromPriv(root.derivePath("m/44'/195'/0'/0/0").privateKey);}catch(e){}
+    item.btcAddr=deriveBtcLikeAddress(root.derivePath("m/84'/0'/0'/0/0").privateKey,bitcoin.networks.bitcoin,'p2wpkh');
+    item.ltcAddr=deriveBtcLikeAddress(root.derivePath("m/84'/2'/0'/0/0").privateKey,LITECOIN_NETWORK,'p2wpkh');
+    item.dogeAddr=deriveBtcLikeAddress(root.derivePath("m/44'/3'/0'/0/0").privateKey,DOGECOIN_NETWORK,'p2pkh');
+    item.solAddr=getSolanaAddress(mnemonic);
+    item.valid=true;
+  }catch(e){item.error=e.message;}
+  return item;
+}
+
+async function deriveFromPrivateKey(hexIn){
+  const hex=String(hexIn).trim().replace(/^0x/i,'').toLowerCase();
+  const item={type:'pk',mnemonic:'',pk:hex,hash:sha256Hex('pk:'+hex),evmAddr:"",tronAddr:"",btcAddr:"",solAddr:"",dogeAddr:"",ltcAddr:"",balances:{},valid:false,error:null};
+  if(hex.length===64){
+    try{
+      if(typeof ethers==='undefined')throw new Error('ethers لود نشده');
+      const pk='0x'+hex;
+      item.evmAddr=new ethers.Wallet(pk).address;
+      try{item.tronAddr=await tronAddressFromPriv(pk);}catch(e){}
+      if(ECPairLib){
+        try{
+          const privBytes=ethers.getBytes(pk);
+          let kp;try{kp=ECPairLib.fromPrivateKey(Buffer.from(privBytes));}catch(e1){try{kp=ECPairLib.fromPrivateKey(privBytes);}catch(e2){}}
+          if(kp){
+            item.btcAddr=bitcoin.payments.p2wpkh({pubkey:kp.publicKey,network:bitcoin.networks.bitcoin}).address||'';
+            item.ltcAddr=bitcoin.payments.p2wpkh({pubkey:kp.publicKey,network:LITECOIN_NETWORK}).address||'';
+            item.dogeAddr=bitcoin.payments.p2pkh({pubkey:kp.publicKey,network:DOGECOIN_NETWORK}).address||'';
+          }
+        }catch(e){}
+      }
+      item.valid=true;
+    }catch(e){item.error='کلید نامعتبر: '+e.message;}
+  }else if(hex.length===128){
+    try{
+      if(typeof solanaWeb3==='undefined')throw new Error('solanaWeb3 لود نشده');
+      const bytes=Uint8Array.from(hex.match(/.{2}/g).map(b=>parseInt(b,16)));
+      const kp=solanaWeb3.Keypair.fromSecretKey(bytes);
+      item.solAddr=kp.publicKey.toBase58();
+      item.valid=true;
+    }catch(e){item.error='کلید Solana نامعتبر: '+e.message;}
+  }else{
+    item.error='طول نامعتبر ('+hex.length+')';
+  }
+  return item;
+}
+
+/* ===== Private Key generation ===== */
+function makeEthPrivateKey(){const e=new Uint8Array(32);crypto.getRandomValues(e);return Array.from(e).map(x=>x.toString(16).padStart(2,'0')).join('');}
+function makeBtcPrivateKey(){const e=new Uint8Array(32);crypto.getRandomValues(e);return Array.from(e).map(x=>x.toString(16).padStart(2,'0')).join('');}
+
+async function deriveFromEthPk(hex){
+  const item={type:'pk',mnemonic:'',pk:hex,hash:sha256Hex('pk:'+hex),evmAddr:"",tronAddr:"",btcAddr:"",solAddr:"",dogeAddr:"",ltcAddr:"",balances:{},valid:false,error:null,chain:'evm'};
+  try{
+    const w=new ethers.Wallet('0x'+hex);
+    item.evmAddr=w.address;
+    item.valid=true;
+  }catch(e){item.error=e.message;}
+  return item;
+}
+async function deriveFromBtcPk(hex){
+  const item={type:'pk',mnemonic:'',pk:hex,hash:sha256Hex('pk-btc:'+hex),evmAddr:"",tronAddr:"",btcAddr:"",solAddr:"",dogeAddr:"",ltcAddr:"",balances:{},valid:false,error:null,chain:'btc'};
+  try{
+    item.btcAddr=deriveBtcLikeAddress('0x'+hex,bitcoin.networks.bitcoin,'p2wpkh');
+    item.valid=!!item.btcAddr;
+    if(!item.valid)item.error='آدرس BTC خالی';
+  }catch(e){item.error=e.message;}
+  return item;
+}
+
+/* ===== Cleaning & Validation ===== */
+function normalizeDigits(s){return String(s).replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));}
+function cleanInputLine(raw){let line=String(raw).replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/\u00A0/g,' ');line=normalizeDigits(line);line=line.replace(/^[\s#]*\d+\s*[\.\)\:\-\u060C،]\s*/,'');const tokens=line.trim().split(/\s+/);if(tokens.length>1&&/^\d+$/.test(tokens[0])&&/[a-zA-Z]/.test(tokens[1]))line=tokens.slice(1).join(' ');return line.trim().replace(/\s+/g,' ');}
+function isValidMnemonic(phrase){const words=phrase.trim().toLowerCase().split(/\s+/);if(words.length!==12&&words.length!==24)return false;for(const w of words)if(!WORDLIST_SET.has(w))return false;try{if(typeof ethers!=='undefined')return ethers.Mnemonic.isValidMnemonic(phrase.trim());}catch(e){}return true;}
+function isValidPrivateKey(line){const hex=line.trim().replace(/^0x/i,'');return /^[0-9a-fA-F]{64}$/.test(hex)||/^[0-9a-fA-F]{128}$/.test(hex);}
+
+/* ===== Network check ===== */
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+function fetchWithTimeout(url,options={},ms=10000){const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),ms);return fetch(url,{...options,signal:ctrl.signal}).finally(()=>clearTimeout(t));}
+async function runConcurrent(tasks,limit){let idx=0;const workers=Array(Math.min(limit,tasks.length)).fill(0).map(async()=>{while(idx<tasks.length){const i=idx++;try{await tasks[i]();}catch(e){}}});await Promise.all(workers);}
+function hasFunds(item){for(const v of Object.values(item.balances)){if(typeof v==='number'&&v>0)return true;}return false;}
+
+async function checkBatchBalances(items,networks,opts){
+  const valid=items.filter(it=>it.valid);
+  if(valid.length===0)return;
+  const evmNets=networks.filter(n=>EVM_RPCS[n]);
+  for(const net of evmNets){
+    if(opts.shouldCancel&&opts.shouldCancel())return;
+    const addrs=valid.map(it=>it.evmAddr).filter(Boolean);
+    for(let i=0;i<addrs.length;i+=20){
+      if(opts.shouldCancel&&opts.shouldCancel())return;
+      const chunk=addrs.slice(i,i+20);
+      const payload=chunk.map((addr,j)=>({jsonrpc:"2.0",id:j,method:"eth_getBalance",params:[addr,"latest"]}));
+      let ok=false;
+      for(let a=0;a<=opts.maxRetries;a++){
+        try{const res=await fetchWithTimeout(EVM_RPCS[net],{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)},opts.timeoutMs);const data=await res.json();if(Array.isArray(data)){for(const r of data){const addr=chunk[r.id];const it=valid.find(x=>x.evmAddr===addr);if(it)it.balances["EVM|"+net]=r.error?-1:(parseInt(r.result,16)/1e18);}ok=true;opts.requestCount.count++;break;}}catch(e){opts.requestCount.errors++;if(a<opts.maxRetries)await sleep(500*(a+1));}
+      }
+      if(!ok){for(const addr of chunk){const it=valid.find(x=>x.evmAddr===addr);if(it)it.balances["EVM|"+net]=-1;}}
+      await sleep(opts.delayMs);
+    }
+  }
+  if(networks.includes("Solana")&&!(opts.shouldCancel&&opts.shouldCancel())){
+    const solItems=valid.filter(it=>it.solAddr);const addrs=solItems.map(it=>it.solAddr);
+    for(let i=0;i<addrs.length;i+=100){
+      if(opts.shouldCancel&&opts.shouldCancel())return;
+      const chunk=addrs.slice(i,i+100);let ok=false;
+      for(let a=0;a<=opts.maxRetries;a++){
+        try{const res=await fetchWithTimeout("https://api.mainnet-beta.solana.com",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getMultipleAccounts",params:[chunk,{encoding:"base64"}]})},opts.timeoutMs);const data=await res.json();if(data.result&&data.result.value){for(let j=0;j<chunk.length;j++){const it=solItems.find(x=>x.solAddr===chunk[j]);if(it){const acc=data.result.value[j];it.balances["Solana"]=(acc&&acc.lamports)?(acc.lamports/1e9):0;}}ok=true;opts.requestCount.count++;break;}}catch(e){opts.requestCount.errors++;if(a<opts.maxRetries)await sleep(500*(a+1));}
+      }
+      if(!ok){for(const addr of chunk){const it=solItems.find(x=>x.solAddr===addr);if(it)it.balances["Solana"]=-1;}}
+      await sleep(opts.delayMs);
+    }
+  }
+  if(networks.includes("Tron")&&!(opts.shouldCancel&&opts.shouldCancel())){
+    const list=valid.filter(it=>it.tronAddr);
+    await runConcurrent(list.map(it=>async()=>{for(let a=0;a<=opts.maxRetries;a++){try{const res=await fetchWithTimeout("https://api.trongrid.io/wallet/getaccount",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({address:it.tronAddr,visible:true})},opts.timeoutMs);const data=await res.json();it.balances["Tron"]=(data.balance||0)/1e6;opts.requestCount.count++;return;}catch(e){opts.requestCount.errors++;if(a<opts.maxRetries)await sleep(500*(a+1));}}it.balances["Tron"]=-1;}),opts.concurrency);
+    await sleep(opts.delayMs);
+  }
+  if(networks.includes("Bitcoin")&&!(opts.shouldCancel&&opts.shouldCancel())){
+    const list=valid.filter(it=>it.btcAddr);
+    await runConcurrent(list.map(it=>async()=>{for(let a=0;a<=opts.maxRetries;a++){try{const res=await fetchWithTimeout(`https://blockstream.info/api/address/${it.btcAddr}`,{},opts.timeoutMs);const data=await res.json();it.balances["Bitcoin"]=(data.chain_stats.funded_txo_sum-data.chain_stats.spent_txo_sum)/1e8;opts.requestCount.count++;return;}catch(e){opts.requestCount.errors++;if(a<opts.maxRetries)await sleep(500*(a+1));}}it.balances["Bitcoin"]=-1;}),opts.concurrency);
+    await sleep(opts.delayMs);
+  }
+  if(networks.includes("Dogecoin")&&!(opts.shouldCancel&&opts.shouldCancel())){
+    const list=valid.filter(it=>it.dogeAddr);
+    await runConcurrent(list.map(it=>async()=>{for(let a=0;a<=opts.maxRetries;a++){try{const res=await fetchWithTimeout(`https://api.blockchair.com/dogecoin/dashboards/address/${it.dogeAddr}`,{},opts.timeoutMs);const data=await res.json();it.balances["Dogecoin"]=((data.data&&data.data[it.dogeAddr]&&data.data[it.dogeAddr].address&&data.data[it.dogeAddr].address.balance)||0)/1e8;opts.requestCount.count++;return;}catch(e){opts.requestCount.errors++;if(a<opts.maxRetries)await sleep(500*(a+1));}}it.balances["Dogecoin"]=-1;}),opts.concurrency);
+    await sleep(opts.delayMs);
+  }
+  if(networks.includes("Litecoin")&&!(opts.shouldCancel&&opts.shouldCancel())){
+    const list=valid.filter(it=>it.ltcAddr);
+    await runConcurrent(list.map(it=>async()=>{for(let a=0;a<=opts.maxRetries;a++){try{const res=await fetchWithTimeout(`https://api.blockchair.com/litecoin/dashboards/address/${it.ltcAddr}`,{},opts.timeoutMs);const data=await res.json();it.balances["Litecoin"]=((data.data&&data.data[it.ltcAddr]&&data.data[it.ltcAddr].address&&data.data[it.ltcAddr].address.balance)||0)/1e8;opts.requestCount.count++;return;}catch(e){opts.requestCount.errors++;if(a<opts.maxRetries)await sleep(500*(a+1));}}it.balances["Litecoin"]=-1;}),opts.concurrency);
+    await sleep(opts.delayMs);
+  }
+}
+
+/* ===== UI Helpers ===== */
+const $=(id)=>document.getElementById(id);
+function fmtBytes(b){if(b<1024)return b+' B';if(b<1048576)return (b/1024).toFixed(1)+' KB';if(b<1073741824)return (b/1048576).toFixed(1)+' MB';return (b/1073741824).toFixed(2)+' GB';}
+function fmtTime(sec){if(sec<60)return Math.round(sec)+' ثانیه';if(sec<3600)return Math.round(sec/60)+' دقیقه';if(sec<86400)return (sec/3600).toFixed(1)+' ساعت';return (sec/86400).toFixed(1)+' روز';}
+function download(name,text,type){const blob=new Blob([text],{type:type||'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}
+function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function getActiveNetworks(){return [...document.querySelectorAll('#networks input[type="checkbox"]')].filter(c=>c.checked).map(c=>c.value);}
+function getInputType(){return document.querySelector('input[name="input-type"]:checked').value;}
+
+async function refreshStorageInfo(){
+  try{
+    const nh=await countRegistry();const nc=await countChecked();
+    let usage='';
+    if(navigator.storage&&navigator.storage.estimate){const est=await navigator.storage.estimate();usage=' | '+fmtBytes(est.usage||0)+' / '+fmtBytes(est.quota||0);}
+    $('storage-info').innerHTML='<span class="stat">هش: '+nh.toLocaleString('en')+'</span><span class="stat">بررسی‌شده: '+nc.toLocaleString('en')+'</span><span class="stat">'+usage+'</span>';
+    $('checked-stats').innerHTML='<span class="small info-c">'+nc.toLocaleString('en')+' کیف‌پول در حافظه.</span>';
+  }catch(e){$('storage-info').textContent='خطا: '+e.message;}
+}
+
+/* ===== Network switch & ping ===== */
+let pingInterval=null;
+async function measurePing(){
+  const t0=performance.now();
+  try{
+    const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),5000);
+    await fetch('https://eth.llamarpc.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_blockNumber',params:[]}),signal:ctrl.signal});
+    clearTimeout(timer);
+    const ms=Math.round(performance.now()-t0);
+    const el=$('ping-ms');el.textContent=ms+'ms';
+    el.className='ms '+(ms<300?'good':ms<1000?'mid':'bad');
+    const fill=Math.min(100,Math.max(5,(ms/2000)*100));
+    $('ping-fill').style.width=fill+'%';
+    $('ping-fill').style.background=ms<300?'#34d399':ms<1000?'#f59e0b':'#f87171';
+  }catch(e){
+    $('ping-ms').textContent='خطا';$('ping-ms').className='ms bad';$('ping-fill').style.width='100%';$('ping-fill').style.background='#f87171';
+  }
+}
+function updateNetSwitch(){
+  const online=navigator.onLine;
+  const sw=$('netswitch');
+  sw.className=online?'on':'';
+  sw.querySelector('.led').className='led'+(online?' on':'');
+  $('netswitch-label').textContent=online?'آنلاین':'آفلاین';
+}
+$('netswitch').addEventListener('click',()=>{alert(navigator.onLine?'وضعیت: آنلاین\nبرای قطع، اینترنت دستگاه را قطع کن.':'وضعیت: آفلاین\nاینترنت دستگاه را روشن کن.');});
+window.addEventListener('online',()=>{updateNetSwitch();measurePing();});
+window.addEventListener('offline',updateNetSwitch);
+
+/* ===== Estimates ===== */
+function updateEstimates(){
+  const count=parseInt($('count').value,10)||0;
+  const networks=getActiveNetworks();
+  const check=$('docheck').checked&&networks.length>0;
+  const genType=$('gen-type').value;
+  let rate=2000;
+  if(check){
+    const evmN=networks.filter(n=>EVM_RPCS[n]).length;
+    if(evmN>0)rate=Math.min(rate,Math.round(100/evmN)*3);
+    if(networks.includes('Solana'))rate=Math.min(rate,25);
+    if(networks.includes('Tron'))rate=Math.min(rate,4);
+    if(networks.includes('Bitcoin'))rate=Math.min(rate,3);
+    if(networks.includes('Dogecoin'))rate=Math.min(rate,1.5);
+    if(networks.includes('Litecoin'))rate=Math.min(rate,1.5);
+    rate=Math.max(rate,1);
+  }
+  const timeSec=count/rate;
+  const outBytes=count*(check?800:250);
+  const hashBytes=count*65;
+  let html="<div class='est-row'><span>نوع</span><span class='est-val'>"+genType+"</span></div>"+
+    "<div class='est-row'><span>تعداد</span><span class='est-val'>"+count.toLocaleString('en')+"</span></div>"+
+    "<div class='est-row'><span>سرعت</span><span class='est-val'>~"+rate.toLocaleString('en')+" /ثانیه</span></div>"+
+    "<div class='est-row'><span>زمان</span><span class='est-val'>"+fmtTime(timeSec)+"</span></div>"+
+    "<div class='est-row'><span>فضای خروجی</span><span class='est-val'>~"+fmtBytes(outBytes)+"</span></div>"+
+    "<div class='est-row'><span>فضای هش</span><span class='est-val'>~"+fmtBytes(hashBytes)+"</span></div>";
+  if(check)html+="<div class='est-row'><span>درخواست شبکه</span><span class='est-val'>~"+Math.round(count*(networks.filter(n=>EVM_RPCS[n]).length/20+networks.filter(n=>['Tron','Bitcoin','Dogecoin','Litecoin'].includes(n)).length)).toLocaleString('en')+"</span></div>";
+  $('estimates').innerHTML=html;
+}
+
+/* ===== State ===== */
+let running=false;let cancelFlag=false;
+const fundedList=[];const allGenerated=[];const autoBuf=[];let autoPart=1;
+let stats={generated:0,funded:0,requests:0,errors:0,startTime:0};
+const allItems=[]; // برای پشتیبان کامل
+
+function setProgress(done,total){
+  const pct=total>0?Math.min(100,(done/total)*100):0;
+  $('pbar').style.width=pct.toFixed(1)+'%';
+  const elapsed=(Date.now()-stats.startTime)/1000;
+  const rate=elapsed>0?done/elapsed:0;
+  const eta=(rate>0&&done<total)?Math.round((total-done)/rate):0;
+  $('ptext').textContent=`${done.toLocaleString('en')} / ${total.toLocaleString('en')} (${pct.toFixed(1)}%) | ${Math.round(rate)}/s${eta>0?' | ETA '+fmtTime(eta):''}`;
+  $('stats').innerHTML=`<span class="stat">تولید: ${stats.generated.toLocaleString('en')}</span><span class="stat">💰 دارای موجودی: <b style="color:var(--funded)">${stats.funded.toLocaleString('en')}</b></span><span class="stat">درخواست: ${stats.requests.toLocaleString('en')}</span><span class="stat">خطا: ${stats.errors.toLocaleString('en')}</span>`;
+}
+
+function renderFunded(){
+  const el=$('funded-list');
+  if(fundedList.length===0){el.innerHTML='<div class="small">هنوز چیزی پیدا نشده.</div>';return;}
+  let html='';
+  const recent=fundedList.slice(-50);
+  for(const f of recent){
+    const typeBadge=f.type==='pk'?'<span class="badge badge-pk">PK</span>':'<span class="badge badge-seed">SEED</span>';
+    const cacheBadge=f.fromCache?'<span class="badge badge-cache">حافظه</span>':'';
+    html+=`<div class="funded-item">`;
+    html+=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><b>#${f.index||'?'}</b><div>${typeBadge}${cacheBadge}</div></div>`;
+    if(f.type==='pk')html+=`<div class="mnemonic" onclick="this.classList.toggle('hidden')">PK: ${escapeHtml(f.pk)}</div>`;
+    else html+=`<div class="mnemonic" onclick="this.classList.toggle('hidden')">${escapeHtml(f.mnemonic)}</div>`;
+    html+=`<div style="margin:3px 0"><button class="copy-btn" data-copy="${escapeHtml(f.type==='pk'?f.pk:f.mnemonic)}">کپی</button></div>`;
+    for(const [key,bal] of Object.entries(f.balances)){
+      if(typeof bal!=='number'||bal<=0)continue;
+      let netName=key,addr='';
+      if(key.startsWith('EVM|')){netName=key.split('|')[1];addr=f.evmAddr;}
+      else if(key==='Tron')addr=f.tronAddr;else if(key==='Bitcoin')addr=f.btcAddr;
+      else if(key==='Dogecoin')addr=f.dogeAddr;else if(key==='Litecoin')addr=f.ltcAddr;
+      else if(key==='Solana')addr=f.solAddr;
+      html+=`<div class="bal-line"><span><b>${netName}</b> = <span class="amt">${bal}</span></span><span class="addr" data-copy="${escapeHtml(addr)}">${escapeHtml(addr)}</span></div>`;
+    }
+    html+=`</div>`;
+  }
+  if(fundedList.length>50)html=`<div class="small" style="margin-bottom:5px">۵۰ مورد آخر از ${fundedList.length.toLocaleString('en')}</div>`+html;
+  el.innerHTML=html;
+  el.querySelectorAll('[data-copy]').forEach(node=>{node.addEventListener('click',async(ev)=>{ev.stopPropagation();try{await navigator.clipboard.writeText(node.dataset.copy);}catch(e){}});});
+}
+
+/* ===== Generation ===== */
+async function generateAndCheck(opts,shouldCancel){
+  const db=opts.useDedup?await getDB():null;
+  const BATCH=20;
+  let generated=0;
+  while(generated<opts.count){
+    if(shouldCancel())break;
+    const batchItems=[];
+    let attempts=0;
+    while(batchItems.length<BATCH&&generated+batchItems.length<opts.count&&attempts<BATCH*100){
+      attempts++;
+      let item;
+      const t=opts.genType;
+      if(t==='seed'||(t==='mixed'&&Math.random()<0.5)){
+        const mnemonic=makeMnemonic(opts.wordCount);
+        item=await deriveFromMnemonic(mnemonic);
+      }else if(t==='pk-eth'){
+        const pk=makeEthPrivateKey();
+        item=await deriveFromEthPk(pk);
+      }else if(t==='pk-btc'){
+        const pk=makeBtcPrivateKey();
+        item=await deriveFromBtcPk(pk);
+      }else{
+        const pk=makeEthPrivateKey();
+        item=await deriveFromEthPk(pk);
+      }
+      if(opts.useDedup){const exists=await checkExists(db,[item.hash]);if(exists.has(item.hash))continue;}
+      if(!opts.check)item.balances={};
+      batchItems.push(item);
+    }
+    if(batchItems.length===0)break;
+    if(opts.check){
+      const rc={count:0,errors:0};
+      await checkBatchBalances(batchItems,opts.networks,{delayMs:opts.delayMs,concurrency:opts.concurrency,timeoutMs:opts.timeoutMs,maxRetries:opts.maxRetries,requestCount:rc,shouldCancel});
+      stats.requests+=rc.count;stats.errors+=rc.errors;
+    }
+    if(opts.useDedup){try{await putAll(db,batchItems.map(it=>({hash:it.hash,wc:opts.wordCount,at:Date.now()})));}catch(e){if(e&&(e.name==='QuotaExceededError'||String(e).includes('quota')))throw new Error('سهمیه IndexedDB پر شد.');throw e;}}
+    if(opts.check){
+      const checkedItems=batchItems.filter(it=>it.valid).map(it=>({hash:it.hash,checkedAt:Date.now(),type:it.type,mnemonic:it.mnemonic,pk:it.pk||'',evmAddr:it.evmAddr,tronAddr:it.tronAddr,btcAddr:it.btcAddr,ltcAddr:it.ltcAddr,dogeAddr:it.dogeAddr,solAddr:it.solAddr,balances:it.balances}));
+      try{await saveCheckedBatch(checkedItems);}catch(e){}
+    }
+    for(const it of batchItems){
+      const idx=generated+1;generated++;
+      allGenerated.push({mnemonic:it.mnemonic,pk:it.pk,index:idx,type:it.type});
+      allItems.push(it);
+      if(opts.check&&hasFunds(it)){fundedList.push({...it,index:idx});stats.funded++;renderFunded();}
+      const displayLine=it.type==='pk'?'PK: '+it.pk:it.mnemonic;
+      $('output').value=allGenerated.slice(-200).map(x=>x.index+'. '+(x.type==='pk'?'[PK] '+x.pk:x.mnemonic)).join('\n');
+      if(opts.autoDl){autoBuf.push(it);if(autoBuf.length>=opts.chunkSize){downloadAutoChunk();}}
+    }
+    stats.generated=generated;
+    setProgress(generated,opts.count);
+    await sleep(0);
+  }
+  if(opts.autoDl&&autoBuf.length>0)downloadAutoChunk();
+  return {generated,cancelled:generated<opts.count};
+}
+function downloadAutoChunk(){
+  const lines=autoBuf.map((it,i)=>(i+1)+'. '+(it.type==='pk'?'PK:'+it.pk:it.mnemonic)).join('\n');
+  download('seeds-part-'+(autoPart++)+'.txt',lines);
+  autoBuf.length=0;
+}
+
+/* ===== Paste Preview ===== */
+let previewTimer=null;
+function updatePastePreview(){
+  const raw=$('paste-mnemonics').value;const mode=getInputType();
+  if(mode==='json'){
+    try{const j=JSON.parse(raw);const n=Array.isArray(j.checked)?j.checked.length:Array.isArray(j.hashes)?j.hashes.length:Array.isArray(j.items)?j.items.length:0;$('paste-preview').innerHTML='<span class="ok">JSON معتبر: '+n+' مورد</span>';}
+    catch(e){$('paste-preview').innerHTML='<span class="bad">JSON نامعتبر</span>';}
+    return;
+  }
+  const lines=raw.split('\n');
+  let valid=0,invalid=0,empty=0;const invalidNums=[];
+  let validSeeds=0,validPks=0;
+  for(let i=0;i<lines.length;i++){
+    const cleaned=cleanInputLine(lines[i]);
+    if(!cleaned){empty++;continue;}
+    let ok=false;
+    if(mode==='bip39'){ok=isValidMnemonic(cleaned);}
+    else if(mode==='pk'){ok=isValidPrivateKey(cleaned);}
+    else{if(isValidMnemonic(cleaned)){ok=true;validSeeds++;}else if(isValidPrivateKey(cleaned)){ok=true;validPks++;}}
+    if(ok)valid++;else{invalid++;invalidNums.push(i+1);}
+  }
+  let html='';
+  if(valid>0)html+=`<span class="ok">✓ ${valid} معتبر</span>`;
+  if(validSeeds>0)html+=` <span class="small">(${validSeeds} seed)</span>`;
+  if(validPks>0)html+=` <span class="small">(${validPks} pk)</span>`;
+  if(invalid>0)html+=` | <span class="bad">✗ ${invalid} نامعتبر</span>`;
+  if(empty>0)html+=` | <span class="small">${empty} خالی</span>`;
+  if(invalidNums.length>0)html+=`<br><span class="small">خطوط: ${invalidNums.slice(0,20).join(', ')}${invalidNums.length>20?' ...':''}</span>`;
+  $('paste-preview').innerHTML=html||'<span class="small">هنوز چیزی وارد نشده.</span>';
+}
+function schedulePreview(){clearTimeout(previewTimer);previewTimer=setTimeout(updatePastePreview,200);}
+
+async function checkOnlyPasted(){
+  if(running)return;
+  const raw=$('paste-mnemonics').value;const mode=getInputType();
+  if(mode==='json'){
+    try{
+      const j=JSON.parse(raw);
+      if(j.checked&&Array.isArray(j.checked)){
+        await importChecked(j.checked);
+        if(j.hashes&&Array.isArray(j.hashes))await importHashes(j.hashes,0,Date.now());
+        alert('پشتیبان بازیابی شد: '+(j.checked.length||0)+' بررسی + '+(j.hashes&&j.hashes.length||0)+' هش');
+        await refreshStorageInfo();return;
+      }
+      throw new Error('فرمت JSON نامعتبر');
+    }catch(e){alert('JSON نامعتبر: '+e.message);return;}
+  }
+  const lines=raw.split('\n');
+  const parsed=[];const invalidLines=[];
+  for(let i=0;i<lines.length;i++){
+    const cleaned=cleanInputLine(lines[i]);
+    if(!cleaned)continue;
+    let kind=null;
+    if(mode==='bip39'){if(isValidMnemonic(cleaned))kind='seed';}
+    else if(mode==='pk'){if(isValidPrivateKey(cleaned))kind='pk';}
+    else{if(isValidMnemonic(cleaned))kind='seed';else if(isValidPrivateKey(cleaned))kind='pk';}
+    if(kind)parsed.push({lineNum:i+1,cleaned,kind});else invalidLines.push(i+1);
+  }
+  if(parsed.length===0){alert('هیچ خط معتبری نیست.'+(invalidLines.length?'\nخطوط: '+invalidLines.slice(0,10).join(', '):''));return;}
+  if(invalidLines.length>0){if(!confirm(`${parsed.length} معتبر، ${invalidLines.length} نامعتبر.\nادامه؟`))return;}
+  const networks=getActiveNetworks();if(networks.length===0){alert('شبکه انتخاب کن.');return;}
+  const forceRecheck=$('force-recheck').checked;
+  running=true;cancelFlag=false;$('btn-check-paste').disabled=true;$('ptext').textContent='آماده‌سازی…';
+  try{
+    const items=[];
+    for(let i=0;i<parsed.length;i++){
+      const p=parsed[i];$('ptext').textContent=`آماده ${i+1}/${parsed.length}`;
+      const it=(p.kind==='seed')?await deriveFromMnemonic(p.cleaned):await deriveFromPrivateKey(p.cleaned);
+      it.index=items.length+1;it.lineNum=p.lineNum;items.push(it);
+    }
+    const hashes=items.filter(it=>it.valid).map(it=>it.hash);
+    const cached=forceRecheck?new Map():await getCheckedBatch(hashes);
+    let cachedCount=0;
+    for(const it of items){if(cached.has(it.hash)){const c=cached.get(it.hash);it.balances=c.balances||{};it.fromCache=true;cachedCount++;}}
+    const toCheck=items.filter(it=>it.valid&&!it.fromCache);
+    $('ptext').textContent=`${items.length} — ${cachedCount} حافظه، ${toCheck.length} بررسی`;
+    if(toCheck.length>0){
+      const rc={count:0,errors:0};
+      await checkBatchBalances(toCheck,networks,{delayMs:parseInt($('delay').value,10)||200,concurrency:parseInt($('concurrency').value,10)||3,timeoutMs:parseInt($('timeout').value,10)||10000,maxRetries:parseInt($('retries').value,10)||2,requestCount:rc,shouldCancel:()=>cancelFlag});
+      const checkedItems=toCheck.filter(it=>it.valid).map(it=>({hash:it.hash,checkedAt:Date.now(),type:it.type,mnemonic:it.mnemonic||'',pk:it.pk||'',evmAddr:it.evmAddr,tronAddr:it.tronAddr,btcAddr:it.btcAddr,ltcAddr:it.ltcAddr,dogeAddr:it.dogeAddr,solAddr:it.solAddr,balances:it.balances}));
+      try{await saveCheckedBatch(checkedItems);}catch(e){}
+    }
+    let newFunded=0;
+    for(const it of items){if(hasFunds(it)){const ex=fundedList.findIndex(f=>f.hash===it.hash);if(ex===-1){fundedList.push(it);newFunded++;}}}
+    renderFunded();await refreshStorageInfo();
+    $('ptext').innerHTML=`<span class="ok">تمام.</span> ${items.length} — ${items.filter(hasFunds).length} دارای موجودی (${newFunded} جدید) — ${cachedCount} از حافظه`;
+  }catch(e){$('ptext').innerHTML='<span class="bad">خطا: '+e.message+'</span>';showError('check: '+e.message);}
+  finally{running=false;cancelFlag=false;$('btn-check-paste').disabled=false;}
+}
+
+/* ===== Multi-format export ===== */
+function exportTXT(){
+  if(allGenerated.length===0){alert('خروجی خالی');return;}
+  const lines=allGenerated.map(x=>x.index+'. '+(x.type==='pk'?'PK:'+x.pk:x.mnemonic));
+  download('seeds-'+new Date().toISOString().slice(0,19).replace(/[:.]/g,'-')+'.txt',lines.join('\n'));
+}
+function exportJSON(){
+  if(allGenerated.length===0){alert('خروجی خالی');return;}
+  const obj={
+    version:3,
+    type:'seeds-backup',
+    createdAt:Date.now(),
+    count:allGenerated.length,
+    items:allGenerated.map((x,i)=>({
+      index:x.index,
+      type:x.type,
+      value:x.type==='pk'?x.pk:x.mnemonic
+    }))
+  };
+  download('seeds-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(obj,null,2),'application/json');
+}
+function exportCSV(){
+  if(allGenerated.length===0){alert('خروجی خالی');return;}
+  const rows=[['index','type','value']];
+  for(const x of allGenerated){rows.push([x.index,x.type,x.type==='pk'?x.pk:x.mnemonic]);}
+  const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  download('seeds-'+new Date().toISOString().slice(0,10)+'.csv',csv,'text/csv');
+}
+function exportFunded(){
+  if(fundedList.length===0){alert('هیچ موجودی‌دار یافت نشد');return;}
+  const lines=fundedList.map(f=>{
+    const balStr=Object.entries(f.balances).filter(([k,v])=>typeof v==='number'&&v>0).map(([k,v])=>k+'='+v).join(' | ');
+    const src=f.type==='pk'?'PK: '+f.pk:'SEED: '+f.mnemonic;
+    return `#${f.index}\n${src}\nEVM: ${f.evmAddr}\nTRON: ${f.tronAddr}\nBTC: ${f.btcAddr}\nLTC: ${f.ltcAddr}\nDOGE: ${f.dogeAddr}\nSOL: ${f.solAddr}\nBAL: ${balStr}\n`;
+  }).join('\n---\n');
+  download('seeds-funded-'+new Date().toISOString().slice(0,10)+'.txt',lines);
+}
+async function exportFullBackup(){
+  try{
+    const hashes=await getAllHashes();
+    const checked=await getAllChecked();
+    const obj={
+      version:3,
+      type:'full-backup',
+      createdAt:Date.now(),
+      hashes:hashes,
+      checked:checked,
+      generated:allGenerated.map(x=>({index:x.index,type:x.type,value:x.type==='pk'?x.pk:x.mnemonic}))
+    };
+    const fname='bip39-full-backup-'+new Date().toISOString().slice(0,10)+'.json';
+    download(fname,JSON.stringify(obj),'application/json');
+    alert('پشتیبان کامل دانلود شد.\n\nحجم: '+(JSON.stringify(obj).length/1024).toFixed(1)+' KB\nهش: '+hashes.length+'\nبررسی: '+checked.length+'\n\n💡 برای ذخیره در تلگرام: این فایل را در کانال آپلود کن. بعداً از همان‌جا دانلود و بازیابی کن.');
+  }catch(e){alert('خطا: '+e.message);}
+}
+
+/* ===== Events ===== */
+$('btn-gen').addEventListener('click',async()=>{
+  if(running){cancelFlag=true;$('btn-gen').textContent='توقف…';$('pbar').classList.add('stop');return;}
+  const genType=$('gen-type').value;
+  const wc=parseInt($('wc').value,10);const count=parseInt($('count').value,10);
+  const useDedup=$('dedup').checked;const autoDl=$('autodl').checked;const check=$('docheck').checked;
+  const networks=getActiveNetworks();
+  let chunkSize=100000;
+  if(!count||count<1){alert('تعداد نامعتبر');return;}
+  if(check&&networks.length===0){alert('شبکه انتخاب کن.');return;}
+  running=true;cancelFlag=false;$('btn-gen').textContent='⏹ توقف';$('pbar').classList.remove('stop');$('pbar').style.width='0%';$('output').value='';$('outinfo').textContent='';
+  fundedList.length=0;allGenerated.length=0;allItems.length=0;autoBuf.length=0;autoPart=1;
+  stats={generated:0,funded:0,requests:0,errors:0,startTime:Date.now()};
+  renderFunded();setProgress(0,count);
+  try{
+    const result=await generateAndCheck({genType,wordCount:wc,count,useDedup,autoDl,check,chunkSize,networks,delayMs:parseInt($('delay').value,10)||200,concurrency:parseInt($('concurrency').value,10)||3,timeoutMs:parseInt($('timeout').value,10)||10000,maxRetries:parseInt($('retries').value,10)||2},()=>cancelFlag);
+    $('outinfo').textContent=(result.cancelled?'متوقف. ':'تمام. ')+'تولید: '+result.generated.toLocaleString('en')+' | دارای موجودی: '+stats.funded.toLocaleString('en');
+    $('ptext').textContent='تمام.';$('pbar').style.width='100%';
+  }catch(e){$('ptext').innerHTML='<span class="bad">خطا: '+e.message+'</span>';$('pbar').classList.add('stop');showError('gen: '+e.message);}
+  finally{running=false;cancelFlag=false;$('btn-gen').textContent='▶️ شروع';await refreshStorageInfo();}
+});
+$('btn-test').addEventListener('click',async()=>{
+  if(running)return;
+  $('ptext').textContent='تست…';
+  try{
+    const mn=makeMnemonic(24);
+    const it=await deriveFromMnemonic(mn);
+    $('output').value='تست:\n'+mn+'\nEVM: '+it.evmAddr+'\nTRON: '+it.tronAddr+'\nBTC: '+it.btcAddr+'\nSOL: '+it.solAddr;
+    if(!it.valid){$('ptext').innerHTML='<span class="bad">خطا: '+it.error+'</span>';return;}
+    $('ptext').textContent='تست Ethereum…';
+    const rc={count:0,errors:0};
+    await checkBatchBalances([it],['Ethereum'],{delayMs:0,concurrency:1,timeoutMs:10000,maxRetries:1,requestCount:rc,shouldCancel:()=>false});
+    const bal=it.balances['EVM|Ethereum'];
+    $('ptext').innerHTML='<span class="ok">✅ موفق.</span> Ethereum: '+(bal===undefined?'?':bal===-1?'خطای شبکه':bal);
+  }catch(e){$('ptext').innerHTML='<span class="bad">شکست: '+e.message+'</span>';showError('test: '+e.message);}
+});
+$('btn-copy').addEventListener('click',async()=>{const txt=$('output').value;if(!txt){alert('خالی');return;}try{await navigator.clipboard.writeText(txt);$('outinfo').textContent='کپی شد.';}catch(e){alert('کپی نشد');}});
+$('btn-dl-txt').addEventListener('click',exportTXT);
+$('btn-dl-json').addEventListener('click',exportJSON);
+$('btn-dl-csv').addEventListener('click',exportCSV);
+$('btn-dl-funded').addEventListener('click',exportFunded);
+$('btn-export').addEventListener('click',exportJSON);
+$('btn-export-full').addEventListener('click',exportFullBackup);
+$('btn-import').addEventListener('click',()=>$('import-file').click());
+$('import-file').addEventListener('change',async(ev)=>{
+  const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  try{
+    const text=await f.text();const obj=JSON.parse(text);
+    if(obj.type==='full-backup'){
+      if(obj.hashes)await importHashes(obj.hashes,0,Date.now());
+      if(obj.checked)await importChecked(obj.checked);
+      alert('پشتیبان کامل بازیابی شد.\nهش: '+(obj.hashes&&obj.hashes.length||0)+'\nبررسی: '+(obj.checked&&obj.checked.length||0));
+    }else if(obj.hashes){
+      const existing=await getAllHashes();const es=new Set(existing);
+      const toImport=obj.hashes.filter(h=>!es.has(h));
+      if(toImport.length===0){alert('همه قبلاً بودند');return;}
+      if(!confirm('افزودن '+toImport.length+' هش؟'))return;
+      await importHashes(toImport,0,Date.now());
+    }else if(obj.items){
+      const lines=obj.items.map(x=>x.index+'. '+x.value).join('\n');
+      $('paste-mnemonics').value=lines;updatePastePreview();
+      alert('پشتیبان در بخش ورودی بارگذاری شد. برای بررسی، دکمه 🚀 را بزن.');
+    }else throw new Error('فرمت ناشناخته');
+    await refreshStorageInfo();
+  }catch(e){alert('خطا: '+e.message);}
+});
+$('btn-wipe').addEventListener('click',async()=>{
+  const nh=await countRegistry();const nc=await countChecked();
+  if(!confirm('پاک کردن '+nh+' هش و '+nc+' بررسی؟'))return;
+  if(!confirm('مطمئنی؟'))return;
+  await clearRegistry();await refreshStorageInfo();$('ptext').textContent='پاک شد.';
+});
+$('btn-import-seeds').addEventListener('click',()=>$('import-seeds-file').click());
+$('import-seeds-file').addEventListener('change',async(ev)=>{
+  const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  try{
+    const text=await f.text();
+    if(f.name.endsWith('.json')){
+      try{
+        const j=JSON.parse(text);
+        if(j.items){
+          $('paste-mnemonics').value=j.items.map(x=>x.index+'. '+x.value).join('\n');
+          updatePastePreview();return;
+        }
+      }catch(e){}
+    }
+    $('paste-mnemonics').value=text;updatePastePreview();
+  }catch(e){alert('خطا: '+e.message);}
+});
+$('btn-clear-paste').addEventListener('click',()=>{$('paste-mnemonics').value='';updatePastePreview();});
+$('btn-check-paste').addEventListener('click',checkOnlyPasted);
+$('paste-mnemonics').addEventListener('input',schedulePreview);
+document.querySelectorAll('input[name="input-type"]').forEach(r=>r.addEventListener('change',updatePastePreview));
+['count','wc','docheck','gen-type'].forEach(id=>$(id).addEventListener('input',updateEstimates));
+document.querySelectorAll('#networks input').forEach(el=>el.addEventListener('change',updateEstimates));
+document.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&running)cancelFlag=true;});
+
+/* ===== Init ===== */
+(function init(){
+  try{
+    renderDiagnostics();
+    updateNetSwitch();
+    measurePing();
+    pingInterval=setInterval(measurePing,30000);
+    const p=runSelfTest();
+    if(p.length>0)console.warn('Self-test failed:',p);
+    else console.log('✅ Self-test OK');
+    refreshStorageInfo();
+    renderFunded();
+    updateEstimates();
+    updatePastePreview();
+    // نمونه
+    $('paste-mnemonics').value='1. abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\n2. zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong';
+    updatePastePreview();
+  }catch(e){showError('init: '+e.message);}
+})();
+</script>
+</body>
+</html>
